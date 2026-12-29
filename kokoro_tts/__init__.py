@@ -10,6 +10,7 @@ import signal
 import difflib
 import warnings
 from threading import Event
+from urllib.parse import unquote
 import re
 import importlib.metadata
 
@@ -321,6 +322,11 @@ def extract_chapters_from_epub(epub_file, debug=False):
             
         return '\n'.join(content).strip()
     
+    def parse_toc_href(href):
+        """Split before decoding so an encoded # stays part of the filename."""
+        file_name, _, fragment = href.partition('#')
+        return unquote(file_name), unquote(fragment)
+
     def process_toc_items(items, depth=0):
         processed = []
         for i, item in enumerate(items):
@@ -338,11 +344,8 @@ def extract_chapters_from_epub(epub_file, debug=False):
                     item.title.lower().startswith('by')):
                     continue
                 
-                # Extract the file name and fragment from href
-                href_parts = item.href.split('#')
-                file_name = href_parts[0]
-                fragment_id = href_parts[1] if len(href_parts) > 1 else None
-                
+                file_name, fragment_id = parse_toc_href(item.href)
+
                 # Find the document
                 doc = next((doc for doc in book.get_items_of_type(ITEM_DOCUMENT) 
                           if doc.file_name.endswith(file_name)), None)
@@ -359,9 +362,9 @@ def extract_chapters_from_epub(epub_file, debug=False):
                         next_item = items[i + 1] if i + 1 < len(items) else None
                         next_fragment = None
                         if isinstance(next_item, epub.Link):
-                            next_href_parts = next_item.href.split('#')
-                            if next_href_parts[0] == file_name and len(next_href_parts) > 1:
-                                next_fragment = next_href_parts[1]
+                            next_file, next_id = parse_toc_href(next_item.href)
+                            if next_file == file_name:
+                                next_fragment = next_id
                         
                         # Extract content between fragments
                         text_content = get_chapter_content(soup, fragment_id, next_fragment)
